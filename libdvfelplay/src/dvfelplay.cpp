@@ -255,9 +255,18 @@ bool UsesHardwareComposer()
   static const bool sc2 = [] {
     char v[PROP_VALUE_MAX] = {};
     return __system_property_get("ro.board.platform", v) > 0 &&
-           (!strcmp(v, "sc2") || !strcmp(v, "gazelle"));
+           (!strcmp(v, "sc2") || !strcmp(v, "gazelle") || !strcmp(v, "s7d"));
   }();
   return sc2;
+}
+
+bool IsS7dBoard()
+{
+  static const bool s7d = [] {
+    char board[PROP_VALUE_MAX] = {};
+    return __system_property_get("ro.board.platform", board) > 0 && !strcmp(board, "s7d");
+  }();
+  return s7d;
 }
 
 bool IsGazelleBoard()
@@ -278,6 +287,9 @@ const char* HardwareElCodec()
     if (name[0]) return std::string(name);
     char board[PROP_VALUE_MAX] = {};
     __system_property_get("ro.board.platform", board);
+    // The ONN 4K Pro (S7D) only registers the Codec2 HEVC decoder.
+    if (!strcmp(board, "s7d"))
+      return std::string("c2.amlogic.hevc.decoder");
     return std::string(!strcmp(board, "gazelle") ?
                        "OMX.amlogic.hevc.decoder.awesome" : HW_EL_CODEC);
   }();
@@ -1264,8 +1276,17 @@ bool dvfp::Start(int width, int height)
     m_sc2 = true;
     m_sc2Held = 0;
     m_sc2HoldImages = IsGazelleBoard() && PropInt("debug.dvfp.hold_images",0);
-    m_sc2MaxImages = m_sc2HoldImages ? std::clamp(PropInt("debug.dvfp.hold_max",2),2,3) : std::clamp(PropInt(PROP_SC2_IMAGES, 1), 1, 2);
-    m_sc2Buffers = std::clamp(PropInt(PROP_SC2_BUFFERS, 6), 4, 7);
+    // S7D: each EL stays with the display for about two frame periods (on
+    // screen, then until the next frame replaces it), which at 24 Hz is 83 ms.
+    // With one reader image and 6 buffers the EL decoder then only got about a
+    // frame ahead, and frames went out without their EL. 2 images and 7
+    // buffers keep it several frames ahead (7 buffers with 1 image stalls the
+    // decoder: it has no buffer to decode into). The onn dvfel module raises it
+    // to 11 together with vendor.media.c2.vdec.margin=20: at 24 Hz the EL
+    // decoder otherwise runs short of output buffers at keyframes.
+    const bool s7d = IsS7dBoard();
+    m_sc2MaxImages = m_sc2HoldImages ? std::clamp(PropInt("debug.dvfp.hold_max",2),2,3) : std::clamp(PropInt(PROP_SC2_IMAGES, s7d ? 2 : 1), 1, 2);
+    m_sc2Buffers = std::clamp(PropInt(PROP_SC2_BUFFERS, s7d ? 7 : 6), 4, 11);
     if (!StartElDecoder())
     {
       m_sc2 = false;
@@ -1485,10 +1506,16 @@ bool dvfp::Sc2Queue(AImage* image, int64_t pts)
 {
   uint32_t crc = 0;
   {
+    // The decoder's output time can differ from the committed one by rounding
+    // (the S7D Codec2 decoder returns 8257999 for 8258000). The kernel pairs by
+    // exact time, so the EL takes the committed time of its access unit.
     std::lock_guard<std::mutex> lock(m_lock);
-    auto c = m_crcByPts.find(pts);
+    auto c = FindPts(m_crcByPts, pts);
     if (c != m_crcByPts.end())
+    {
       crc = c->second;
+      pts = c->first;
+    }
   }
   AHardwareBuffer* hb = nullptr;
   const NdkImageApi::NativeHandle* h = nullptr;

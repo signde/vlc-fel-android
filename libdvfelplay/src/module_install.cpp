@@ -244,12 +244,13 @@ int dvfp_module_install(const char* dir, dvfp_ask_fn ask, void* opaque, char* ms
   SetMsg(msg, msg_size, "");
   char board[PROP_VALUE_MAX] = {};
   __system_property_get("ro.board.platform", board);
-  if (!strcmp(board, "gazelle"))
+  if (!strcmp(board, "gazelle") || !strcmp(board, "s7d"))
   {
-    // The Gazelle experiment is manually loaded and strictly session-only.
-    // Never run the Dune boot installer or replace a module on this device.
+    // On the Cube 3 (Gazelle) and the onn 4K Pro (S7D) the module is loaded
+    // by its own Magisk module. Never run the Dune boot installer or replace
+    // a module on these devices.
     if (dvfp_available()) return DVFP_MODULE_READY;
-    SetMsg(msg, msg_size, "Gazelle test helper is not loaded or accessible");
+    SetMsg(msg, msg_size, "dvfel kernel module is not loaded or accessible");
     return DVFP_MODULE_FAILED;
   }
   if (Ready())
