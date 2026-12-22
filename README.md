@@ -6,6 +6,17 @@ Experimental Dolby Vision Profile 7 **Full Enhancement Layer (FEL)** playback in
 
 This is a fork of [djnice's VLC FEL for Android](https://github.com/djnice/vlc-fel-android), adapted from his Dune HD S905X4 work. His player modifications and hardware-composer integration made this port possible. Thank you to **djnice**, the upstream contributors, and **VideoLAN**.
 
+## 4K chroma settings
+
+VLC FEL **v0.1.2 experimental** adds support for these options during hardware decoding.
+
+On a Cube 3 with [Fire TV AV v0.2.11 or later](https://github.com/signde/firetv-passthrough#4k-chroma-settings), open **Picture filters**, enable the options you want and reboot the Cube. Both are off by default.
+
+- **Vertical chroma position** follows the placement specified in the video, including the enhancement layer during Dolby Vision FEL playback.
+- **Bypass deinterlacing for 4K** preserves fine color detail in progressive SDR and HDR10. It also skips the deinterlacer’s noise reduction and deblocking. Dolby Vision already bypasses this stage.
+
+These options apply to compatible, unencrypted 4K AVC and HEVC video. Playback continues normally if the module doesn’t provide the chroma helper.
+
 ## How it works
 
 The player separates the base and enhancement layers and decodes both in hardware. A Gazelle-specific kernel helper pairs the decoded frames and feeds them to the Cube's Dolby Vision hardware composer. The RPU remains Profile 7; this path does not use GPU composition.
@@ -19,7 +30,7 @@ Fire OS also needs reversible in-memory corrections to its video driver and one 
 | Fire TV Cube 3 / Gazelle | 7.7.0.2 | PS7702/4965 | 5.4.125-ab27 | Playback tested |
 | Fire TV Cube 3 / Gazelle | 7.7.1.7 | PS7717/5741 | 5.4.125-ab25 | Playback tested |
 
-Root and the Fire TV AV Magisk module are required. Other Fire OS builds are not enabled for FEL: the helper checks kernel functions and memory layouts, not just the Dolby module version. This is not a Cube 2 or Fire TV Stick build.
+The table lists the original playback tests. For the full list of supported Cube 3 builds, check the [FEL column in Fire TV AV](https://github.com/signde/firetv-passthrough#supported-firmware). Root and the Fire TV AV Magisk module are required.
 
 ## Tested playback
 
@@ -43,7 +54,7 @@ The upstream GPU demo and 3D MVC features are not supported by this Cube port. T
 
 ## Installation
 
-Install **Fire TV AV v0.2.0 experimental** on a supported rooted Cube and reboot. Install VLC FEL before or after the module; no player whitelist or additional reboot is needed. **The APK alone does not enable FEL.** Disable/remove the module and reboot to clear its in-memory corrections.
+Install [Fire TV AV](https://github.com/signde/firetv-passthrough/releases) on a supported rooted Cube and reboot. Install VLC FEL before or after the module; no player whitelist or additional reboot is needed. **The APK alone does not enable FEL.** Disable/remove the module and reboot to clear its in-memory corrections.
 
 The app uses `org.videolan.vlc.fel` and can coexist with regular VLC. It shares the package name with upstream VLC FEL, so switching between differently signed builds may require uninstalling the other build first.
 
@@ -58,7 +69,7 @@ Cube-specific packages and instructions are in [this fork's releases](https://gi
 | [vlc](vlc/) | Upstream VLC, libVLC JNI and Android app patches |
 | [Port notes](docs/gazelle-port.md) | Current checkpoint and firmware-specific implementation |
 
-The APK uses upstream VLC FEL v0.2.10-poc with this fork's rebuilt `libdvfelplay.so`, Gazelle AudioTrack fixes and the HTTPS close correction. See [build/provenance notes](docs/BUILD.Gazelle.md). Other platform implementations remain in the source for upstream comparison; their firmware instructions and release notes are available in the [original repository](https://github.com/djnice/vlc-fel-android).
+The APK uses upstream VLC FEL v0.2.10-poc with this fork's rebuilt `libdvfelplay.so`, Gazelle AudioTrack fixes, the HTTPS close correction and the [chroma adapter](vlc/chroma/). See [build/provenance notes](docs/BUILD.Gazelle.md). Other platform implementations remain in the source for upstream comparison; their firmware instructions and release notes are available in the [original repository](https://github.com/djnice/vlc-fel-android).
 
 ## License and credits
 

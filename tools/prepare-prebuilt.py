@@ -28,12 +28,20 @@ with tempfile.TemporaryDirectory() as temp:
  replacements={'classes6.dex':dex,'lib/armeabi-v7a/libdvfelplay.so':lib,'lib/armeabi-v7a/libvlc.so':(t/'libvlc-fixed.so').read_bytes()}
  with zipfile.ZipFile(a.base) as src,zipfile.ZipFile(a.output,'w') as dest:
   # The pinned binary manifest contains a single typed integer with the
-  # upstream versionCode. Preserve its resource IDs and all other attributes.
+  # upstream versionCode. Preserve the upstream resource IDs.
   manifest=src.read('AndroidManifest.xml')
   old_code=struct.pack('<HBBI',8,0,0x10,13070130)
-  new_code=struct.pack('<HBBI',8,0,0x10,13070131)
+  new_code=struct.pack('<HBBI',8,0,0x10,13070132)
   if manifest.count(old_code)!=1:
    p.error('Expected one upstream versionCode in the pinned manifest')
+  # In the pinned binary XML, string index 8 maps to android:debuggable.
+  resources=8+struct.unpack_from('<I',manifest,12)[0]
+  if struct.unpack_from('<I',manifest,resources+8+4*8)[0]!=0x0101000f:
+   p.error('Unexpected debuggable attribute mapping')
+  debug=struct.pack('<IIHBBI',8,0xffffffff,8,0,0x12,0xffffffff)
+  if manifest.count(debug)!=1:
+   p.error('Expected one debuggable flag in the pinned manifest')
+  manifest=manifest.replace(debug,debug[:-4]+bytes(4))
   replacements['AndroidManifest.xml']=manifest.replace(old_code,new_code)
   for item in src.infolist():
    if item.filename.startswith('META-INF/') and (item.filename.endswith(('.SF','.RSA','.DSA','.EC')) or item.filename=='META-INF/MANIFEST.MF'):continue

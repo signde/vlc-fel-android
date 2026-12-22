@@ -20,9 +20,11 @@ and `DVFEL_KO_SC2` empty. This VLC build includes djnice's v0.2.16 frame-pacing
 fix. Strip the resulting shared library with the NDK's `llvm-strip`.
 The Magisk module supplies the kernel helper; do not embed a Dune helper.
 
-The packaging script sets Android version code `13070131` for the v0.1.1
-experimental release. Run `tools/prepare-prebuilt.py --help`, then zipalign
-and sign the resulting APK.
+For v0.1.2 experimental, the packaging script sets Android version code
+`13070132` and disables the upstream APK’s `android:debuggable` flag. Use
+`tools/prepare-prebuilt.py --help` for the required inputs. Run the
+[chroma packaging step](#cube-3-chroma-support) on its output, then zipalign
+and sign the APK.
 The public release certificate is `release/certificate.pem`. Private signing
 material is not distributed. Signing changes do not alter DEX/native payloads.
 
@@ -30,3 +32,20 @@ For full source builds, `vlc/build-in-docker.sh` pins VLC Android and libvlcjni
 commits and applies the app, JNI and VLC patch series. It retains upstream
 non-Gazelle implementation paths for reference. The original VLC, libdovi and
 other dependency licenses continue to apply.
+
+## Cube 3 chroma support
+
+After `prepare-prebuilt.py`, run this step before zipalign and signing.
+
+```sh
+python3 tools/add-chroma.py --input unsigned.apk --output chroma.apk \
+  --cxx "$TOOLCHAIN/bin/armv7a-linux-androideabi26-clang++"
+```
+
+Set `TOOLCHAIN` to the NDK LLVM prebuilt directory for your host. This step checks
+the HTTP-fixed ARM32 engine hash, then redirects its NDK media lookup to an
+app-local adapter. The adapter forwards configure, input, stop and delete to
+Android. Other functions resolve through its Media NDK dependency. The adapter
+reads the SPS at startup only when the Cube exposes a writable Fire TV AV
+chroma device. A missing or busy helper leaves normal decoding in place.
+This step covers the pinned APK packaging path only.
