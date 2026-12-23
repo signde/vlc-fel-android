@@ -33,6 +33,7 @@
 #include "dvfel_sc2_uapi.h"
 #include "dvfel_uapi.h"
 #include "felgpu.h"
+#include "pts_lookup.h"
 
 #include <algorithm>
 #include <atomic>
@@ -106,7 +107,6 @@ constexpr size_t MAX_EL_QUEUE = 400;   // compressed EL packets
 constexpr size_t MAX_CRC = 2048;       // packets waiting for their frame
 constexpr size_t MAX_META = 512;       // RPU mappings kept for frames without EL
 constexpr size_t CRC_SEARCH = 64;      // pending packets a frame may skip (dropped frames)
-constexpr int64_t PTS_TOLERANCE_US = 1000;
 constexpr int EL_POOL = 12;
 
 // hardware EL decoder: renders into an AImageReader (at most 2 images, the
@@ -255,9 +255,18 @@ bool UsesHardwareComposer()
   static const bool sc2 = [] {
     char v[PROP_VALUE_MAX] = {};
     return __system_property_get("ro.board.platform", v) > 0 &&
-           (!strcmp(v, "sc2") || !strcmp(v, "gazelle"));
+           (!strcmp(v, "sc2") || !strcmp(v, "gazelle") || !strcmp(v, "s7d"));
   }();
   return sc2;
+}
+
+bool IsS7dBoard()
+{
+  static const bool s7d = [] {
+    char board[PROP_VALUE_MAX] = {};
+    return __system_property_get("ro.board.platform", board) > 0 && !strcmp(board, "s7d");
+  }();
+  return s7d;
 }
 
 bool IsGazelleBoard()
@@ -269,6 +278,15 @@ bool IsGazelleBoard()
   return gazelle;
 }
 
+// onn 4K Pro: the dvfel Magisk module publishes the output it chose for the display. With
+// "off" it stops the Dolby Vision core, and a FEL stream then shows as garbage. Older modules
+// do not publish it.
+bool OutputOff()
+{
+  char v[PROP_VALUE_MAX] = {};
+  return IsS7dBoard() && __system_property_get("debug.dvfel.output", v) > 0 && !strcmp(v, "off");
+}
+
 // Gazelle's MediaCodec registry uses the original HEVC component name.
 const char* HardwareElCodec()
 {
@@ -278,6 +296,9 @@ const char* HardwareElCodec()
     if (name[0]) return std::string(name);
     char board[PROP_VALUE_MAX] = {};
     __system_property_get("ro.board.platform", board);
+    // The ONN 4K Pro (S7D) only registers the Codec2 HEVC decoder.
+    if (!strcmp(board, "s7d"))
+      return std::string("c2.amlogic.hevc.decoder");
     return std::string(!strcmp(board, "gazelle") ?
                        "OMX.amlogic.hevc.decoder.awesome" : HW_EL_CODEC);
   }();
@@ -660,16 +681,6 @@ struct NdkImageApi
 };
 constexpr int32_t AIMAGE_FORMAT_PRIVATE_ = 0x22;
 constexpr uint64_t AHB_USAGE_GPU_SAMPLED_IMAGE = 1ULL << 8;
-
-// std::map lookup of the entry closest to pts, within the tolerance
-template<typename T>
-typename std::map<int64_t, T>::iterator FindPts(std::map<int64_t, T>& m, int64_t pts)
-{
-  auto it = m.lower_bound(pts - PTS_TOLERANCE_US);
-  if (it != m.end() && std::llabs(it->first - pts) <= PTS_TOLERANCE_US)
-    return it;
-  return m.end();
-}
 
 constexpr uint8_t START_CODE[] = {0, 0, 0, 1};
 
@@ -1264,8 +1275,17 @@ bool dvfp::Start(int width, int height)
     m_sc2 = true;
     m_sc2Held = 0;
     m_sc2HoldImages = IsGazelleBoard() && PropInt("debug.dvfp.hold_images",0);
-    m_sc2MaxImages = m_sc2HoldImages ? std::clamp(PropInt("debug.dvfp.hold_max",2),2,3) : std::clamp(PropInt(PROP_SC2_IMAGES, 1), 1, 2);
-    m_sc2Buffers = std::clamp(PropInt(PROP_SC2_BUFFERS, 6), 4, 7);
+    // S7D: each EL stays with the display for about two frame periods (on
+    // screen, then until the next frame replaces it), which at 24 Hz is 83 ms.
+    // With one reader image and 6 buffers the EL decoder then only got about a
+    // frame ahead, and frames went out without their EL. 2 images and 7
+    // buffers keep it several frames ahead (7 buffers with 1 image stalls the
+    // decoder: it has no buffer to decode into). The onn dvfel module raises it
+    // to 11 together with vendor.media.c2.vdec.margin=20: at 24 Hz the EL
+    // decoder otherwise runs short of output buffers at keyframes.
+    const bool s7d = IsS7dBoard();
+    m_sc2MaxImages = m_sc2HoldImages ? std::clamp(PropInt("debug.dvfp.hold_max",2),2,3) : std::clamp(PropInt(PROP_SC2_IMAGES, s7d ? 2 : 1), 1, 2);
+    m_sc2Buffers = std::clamp(PropInt(PROP_SC2_BUFFERS, s7d ? 7 : 6), 4, s7d ? 11 : 7);
     if (!StartElDecoder())
     {
       m_sc2 = false;
@@ -1485,10 +1505,16 @@ bool dvfp::Sc2Queue(AImage* image, int64_t pts)
 {
   uint32_t crc = 0;
   {
+    // The S7D Codec2 decoder can return a rounded time (8257999 for 8258000).
+    // The kernel pairs by exact time, so there the EL takes the committed time of
+    // its access unit when no entry matches exactly. Other boards: exact only.
     std::lock_guard<std::mutex> lock(m_lock);
-    auto c = m_crcByPts.find(pts);
+    auto c = IsS7dBoard() ? FindPtsExactFirst(m_crcByPts, pts) : m_crcByPts.find(pts);
     if (c != m_crcByPts.end())
+    {
       crc = c->second;
+      pts = c->first;
+    }
   }
   AHardwareBuffer* hb = nullptr;
   const NdkImageApi::NativeHandle* h = nullptr;
@@ -2649,6 +2675,8 @@ static bool ModuleVersionAtLeast(const std::string& value, const std::string& mi
 
 int dvfp_available(void)
 {
+  if (OutputOff())
+    return 0;
   const std::string v = ReadLine("/sys/module/dvfel/version");
   // versions are dates with an optional numeric revision
   if (UsesHardwareComposer()) // the Dolby Vision core composes: no GPU buffers (ION)
@@ -2702,7 +2730,10 @@ dvfp* dvfp_open(int width, int height, int mode)
     if (!dvfp_available())
     {
       char v[32];
-      LOGE("dvfel kernel module not usable (version '%s', need %s)", dvfp_module_version(v, sizeof(v)),
+      if (OutputOff())
+        LOGI("Dolby Vision output is off in the dvfel module: no FEL composition");
+      else
+        LOGE("dvfel kernel module not usable (version '%s', need %s)", dvfp_module_version(v, sizeof(v)),
            MIN_MODULE);
       delete h;
       return nullptr;

@@ -78,7 +78,7 @@ DVFP_EXPORT const char* dvfp_version(void);
 /*
  * 1 if FEL composition can run in this process: the dvfel kernel module is
  * loaded (recent enough for direct display), /dev/dvfel and the ION device
- * are accessible
+ * are accessible, and the module's Dolby Vision output is not off (onn 4K Pro)
  */
 DVFP_EXPORT int dvfp_available(void);
 /* the loaded kernel module version (empty string if none); returns buf */
