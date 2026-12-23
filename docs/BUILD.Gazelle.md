@@ -1,8 +1,8 @@
-# Gazelle APK provenance
+# Fire TV Cube 3 and onn 4K Pro (2nd gen) APK provenance
 
 The experimental APK starts from djnice's VLC FEL **v0.2.10-poc** ARM32 APK
 (SHA-256 `9bf7578ab9be9a088474be0e030c3a4b42d1ecbc13a81401b5672e08f2224f7a`).
-It replaces `libdvfelplay.so` with this release's Gazelle library and applies:
+It replaces `libdvfelplay.so` with the shared ARM32 library for both devices and applies:
 
 - Gazelle AudioTrack selection and HDMI-device reapplication, represented in
   `vlc/android-patches/0003-*` and `vlc/jni-patches/0002-*`.
@@ -17,11 +17,11 @@ that the full Android app was rebuilt from source for this release.
 Build `libdvfelplay/` with Android NDK 28.2.13676358, API 26, `armeabi-v7a`,
 `c++_static`, libdovi 3.3.2 for `armv7-linux-androideabi`, and both `DVFEL_KO`
 and `DVFEL_KO_SC2` empty. This VLC build includes djnice's v0.2.16 frame-pacing
-fix. Strip the resulting shared library with the NDK's `llvm-strip`.
+fix. Strip the resulting shared library with the NDK's `llvm-strip --strip-unneeded`.
 The Magisk module supplies the kernel helper; do not embed a Dune helper.
 
-For v0.1.2 experimental, the packaging script sets Android version code
-`13070132` and disables the upstream APK’s `android:debuggable` flag. Use
+For v0.1.3 experimental, the packaging script sets Android version code
+`13070133` and disables the upstream APK’s `android:debuggable` flag. Use
 `tools/prepare-prebuilt.py --help` for the required inputs. Run the
 [chroma packaging step](#cube-3-chroma-support) on its output, then zipalign
 and sign the APK.

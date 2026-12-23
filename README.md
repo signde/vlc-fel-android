@@ -1,29 +1,35 @@
-# VLC FEL for Fire TV Cube 3
+# VLC FEL for Fire TV Cube 3 and onn 4K Pro (2nd gen)
 
 **Experimental software. Use at your own risk.**
 
-Experimental Dolby Vision Profile 7 **Full Enhancement Layer (FEL)** playback in Fire OS on the **Fire TV Cube 3 (Gazelle)**.
+**VLC FEL v0.1.3 experimental** adds Dolby Vision Profile 7 **Full Enhancement Layer (FEL)** playback on the **onn 4K Pro (2nd gen, jarvis2)**. Thanks to [kushmint](https://github.com/kushmint) for the [player changes](https://github.com/signde/vlc-fel-android/pull/1) and the onn module.
+
+The same [APK](https://github.com/signde/vlc-fel-android/releases) works on the **Fire TV Cube 3 (Gazelle)**. Each device needs its own [Magisk module](#installation).
 
 This is a fork of [djnice's VLC FEL for Android](https://github.com/djnice/vlc-fel-android), adapted from his Dune HD S905X4 work. His player modifications and hardware-composer integration made this port possible. Thank you to **djnice**, the upstream contributors, and **VideoLAN**.
 
 ## 4K chroma settings
-
-VLC FEL **v0.1.2 experimental** adds support for these options during hardware decoding.
 
 On a Cube 3 with [Fire TV AV v0.2.11 or later](https://github.com/signde/firetv-passthrough#4k-chroma-settings), open **Picture filters**, enable the options you want and reboot the Cube. Both are off by default.
 
 - **Vertical chroma position** follows the placement specified in the video, including the enhancement layer during Dolby Vision FEL playback.
 - **Bypass deinterlacing for 4K** preserves fine color detail in progressive SDR and HDR10. It also skips the deinterlacer’s noise reduction and deblocking. Dolby Vision already bypasses this stage.
 
-These options apply to compatible, unencrypted 4K AVC and HEVC video. Playback continues normally if the module doesn’t provide the chroma helper.
+These options require hardware decoding of compatible, unencrypted 4K AVC or HEVC video on the Cube. Playback continues normally if the module doesn’t provide the chroma helper.
 
 ## How it works
 
-The player separates the base and enhancement layers and decodes both in hardware. A Gazelle-specific kernel helper pairs the decoded frames and feeds them to the Cube's Dolby Vision hardware composer. The RPU remains Profile 7; this path does not use GPU composition.
+The player separates the base and enhancement layers and decodes both in hardware. The device’s kernel helper pairs the decoded frames and sends them to the Dolby Vision hardware composer. The RPU remains Profile 7.
 
 Fire OS also needs reversible in-memory corrections to its video driver and one guarded check in the stock Dolby module. The `dovi_vs12.ko` file and firmware partitions remain unchanged.
 
 ## Compatibility
+
+### onn 4K Pro (2nd gen)
+
+We tested 23.976 and 24 fps FEL playback and seeking on a rooted **jarvis2** with module v2026.12.23.1. When the module reports **Off**, VLC skips FEL composition. Only the second-generation model is supported.
+
+### Fire TV Cube 3
 
 | Device | Fire OS | Build | Kernel | Status |
 |---|---|---|---|---|
@@ -32,7 +38,7 @@ Fire OS also needs reversible in-memory corrections to its video driver and one 
 
 The table lists the original playback tests. For the full list of supported Cube 3 builds, check the [FEL column in Fire TV AV](https://github.com/signde/firetv-passthrough#supported-firmware). Root and the Fire TV AV Magisk module are required.
 
-## Tested playback
+## Fire TV Cube 3 playback tests
 
 | Test | Result |
 |---|---|
@@ -54,11 +60,14 @@ The upstream GPU demo and 3D MVC features are not supported by this Cube port. T
 
 ## Installation
 
-Install [Fire TV AV](https://github.com/signde/firetv-passthrough/releases) on a supported rooted Cube and reboot. Install VLC FEL before or after the module; no player whitelist or additional reboot is needed. **The APK alone does not enable FEL.** Disable/remove the module and reboot to clear its in-memory corrections.
+**The APK alone does not enable FEL.** Install the module for your device in Magisk and reboot.
+
+- **Fire TV Cube 3** requires [Fire TV AV](https://github.com/signde/firetv-passthrough/releases) on a supported rooted Cube. Existing users can update the player without changing module settings.
+- **onn 4K Pro (2nd gen)** requires [ONN 4K Dolby Vision FEL](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases). We recommend [v2026.12.23.1](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/tag/v2026.12.23.1) or newer for the 60 Hz and output switching fixes.
+
+You can install VLC FEL before or after the module. Player updates don’t require a reboot.
 
 The app uses `org.videolan.vlc.fel` and can coexist with regular VLC. It shares the package name with upstream VLC FEL, so switching between differently signed builds may require uninstalling the other build first.
-
-Cube-specific packages and instructions are in [this fork's releases](https://github.com/signde/vlc-fel-android/releases). Use the matching player and Gazelle helper, not the upstream Dune installer.
 
 ## Source
 

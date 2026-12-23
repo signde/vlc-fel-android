@@ -31,7 +31,7 @@ with tempfile.TemporaryDirectory() as temp:
   # upstream versionCode. Preserve the upstream resource IDs.
   manifest=src.read('AndroidManifest.xml')
   old_code=struct.pack('<HBBI',8,0,0x10,13070130)
-  new_code=struct.pack('<HBBI',8,0,0x10,13070132)
+  new_code=struct.pack('<HBBI',8,0,0x10,13070133)
   if manifest.count(old_code)!=1:
    p.error('Expected one upstream versionCode in the pinned manifest')
   # In the pinned binary XML, string index 8 maps to android:debuggable.
